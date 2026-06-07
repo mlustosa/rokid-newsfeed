@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Rokid News</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000000;
+            color: #00ff41;
+            font-family: 'Outfit', 'Segoe UI', -apple-system, sans-serif;
+        }
+        body {
+            display: flex;
+            flex-direction: column;
+            padding: 8px 12px;
+        }
+
+        /* Top status bar */
+        #status-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            color: #00aa33;
+            padding-bottom: 6px;
+            border-bottom: 1px solid #003300;
+        }
+        #clock {
+            font-weight: bold;
+        }
+
+        /* Main content container */
+        #content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            overflow: hidden;
+            padding: 8px 0;
+        }
+
+        /* List View */
+        .news-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            width: 100%;
+        }
+        .news-item {
+            padding: 8px 10px;
+            border: 1px solid #003300;
+            border-radius: 4px;
+            background-color: rgba(0, 20, 5, 0.2);
+            transition: all 0.2s ease;
+        }
+        .news-item.focused {
+            border-color: #00ff41;
+            background-color: #00ff41;
+            color: #000000;
+            font-weight: bold;
+            transform: scale(1.02);
+            box-shadow: 0 0 10px rgba(0, 255, 65, 0.4);
+        }
+        .news-title {
+            font-size: 15px;
+            line-height: 1.3;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+        }
+        .news-meta {
+            margin-top: 4px;
+            font-size: 11px;
+            color: #00aa33;
+            display: flex;
+            justify-content: space-between;
+        }
+        .news-item.focused .news-meta {
+            color: #004400;
+        }
+
+        /* Detail View */
+        #detail-view {
+            display: none;
+            flex-direction: column;
+            height: 100%;
+            text-align: left;
+        }
+        .detail-title {
+            font-size: 18px;
+            font-weight: bold;
+            line-height: 1.35;
+            margin-bottom: 6px;
+            color: #00ff41;
+        }
+        .detail-meta {
+            font-size: 11px;
+            color: #00aa33;
+            margin-bottom: 10px;
+            padding-bottom: 4px;
+            border-bottom: 1px dashed #003300;
+        }
+        .detail-body {
+            font-size: 14px;
+            line-height: 1.5;
+            color: #ccffdd;
+            overflow-y: auto;
+            flex: 1;
+            white-space: pre-wrap;
+        }
+
+        /* Setup / Instructions View */
+        #setup-view {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            height: 100%;
+        }
+        .setup-title {
+            font-size: 16px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #ffaa00;
+        }
+        .setup-desc {
+            font-size: 12px;
+            line-height: 1.4;
+            color: #88ffaa;
+            margin-bottom: 8px;
+        }
+        .code-box {
+            font-family: monospace;
+            font-size: 10px;
+            background: #051505;
+            border: 1px solid #005500;
+            padding: 6px;
+            border-radius: 4px;
+            width: 100%;
+            text-align: left;
+            word-break: break-all;
+            margin-bottom: 6px;
+            color: #00ff41;
+        }
+
+        /* Footer */
+        #footer {
+            font-size: 11px;
+            color: #005500;
+            text-align: center;
+            padding-top: 6px;
+            border-top: 1px solid #003300;
+        }
+    </style>
+</head>
+<body>
+    <div id="status-bar">
+        <span id="feed-source">Loading...</span>
+        <span id="clock">10:00 AM</span>
+    </div>
+    
+    <div id="content">
+        <!-- List View -->
+        <div id="list-view" class="news-list">
+            <!-- News items injected here -->
+        </div>
+        
+        <!-- Detail View -->
+        <div id="detail-view">
+            <div class="detail-title" id="d-title">Title</div>
+            <div class="detail-meta" id="d-meta">Publisher • Date</div>
+            <div class="detail-body" id="d-body">Content goes here...</div>
+        </div>
+
+        <!-- Setup View -->
+        <div id="setup-view">
+            <div class="setup-title">Setup Configuration Required</div>
+            <div class="setup-desc">Please push your config file using ADB:</div>
+            <div class="code-box">adb shell mkdir -p /sdcard/Android/data/com.rokid.newsfeed/files/</div>
+            <div class="code-box" id="adb-push-cmd">adb push config.json /sdcard/Android/data/com.rokid.newsfeed/files/config.json</div>
+            <div class="setup-desc">Or press <span style="color:#00ff41">ENTER</span> to use Google News RSS fallback.</div>
+        </div>
+    </div>
+    
+    <div id="footer">
+        ↓ Scroll | ● Open Article | ↑ Refresh
+    </div>
+
+    <script>
+        // Default Google API Key (Leave empty or set your key here)
+        var DEFAULT_API_KEY = "YOUR_API_KEY_HERE";
+        
+        var config = {
+            api_key: DEFAULT_API_KEY,
+            cx: "", // Set Google Custom Search Engine ID
+            query: "latest news",
+            rss_url: "https://news.google.com/rss"
+        };
+        
+        var articles = [];
+        var activeIndex = 0;
+        var mode = "list"; // "list", "detail", "setup"
+        
+        // Setup clock
+        function updateClock() {
+            var now = new Date();
+            var hours = now.getHours();
+            var minutes = now.getMinutes();
+            var ampm = hours >= 12 ? 'PM' : 'AM';
+            hours = hours % 12;
+            hours = hours ? hours : 12; // the hour '0' should be '12'
+            minutes = minutes < 10 ? '0' + minutes : minutes;
+            document.getElementById('clock').textContent = hours + ':' + minutes + ' ' + ampm;
+        }
+        setInterval(updateClock, 10000);
+        updateClock();
+
+        // Load configuration from NativeBridge
+        function loadAppConfig() {
+            try {
+                var jsonStr = NativeBridge.loadConfig();
+                if (jsonStr) {
+                    var parsed = JSON.parse(jsonStr);
+                    if (parsed.api_key) config.api_key = parsed.api_key;
+                    if (parsed.cx) config.cx = parsed.cx;
+                    if (parsed.query) config.query = parsed.query;
+                    if (parsed.rss_url) config.rss_url = parsed.rss_url;
+                    return true;
+                }
+            } catch(e) {
+                console.log("Error loading config: " + e);
+            }
+            return false;
+        }
+
+        // Fetch news feed
+        function fetchNews() {
+            document.getElementById('list-view').innerHTML = '<div style="text-align:center;color:#00ff41;margin-top:20px;">Fetching latest stories...</div>';
+            document.getElementById('feed-source').textContent = "Updating...";
+            
+            // Wait 100ms to allow UI updates
+            setTimeout(function() {
+                // If API Key and CX exist, use Google Custom Search JSON API
+                if (config.api_key && config.cx) {
+                    var url = "https://www.googleapis.com/customsearch/v1?key=" + config.api_key + "&cx=" + config.cx + "&q=" + encodeURIComponent(config.query) + "&sort=date&num=8";
+                    
+                    try {
+                        var jsonText = NativeBridge.fetchUrl(url);
+                        if (jsonText.indexOf("Error:") === 0) {
+                            showError("Custom Search Error: " + jsonText);
+                            return;
+                        }
+                        
+                        var result = JSON.parse(jsonText);
+                        if (result.items && result.items.length > 0) {
+                            articles = result.items.map(function(item) {
+                                var pub = "Google News Search";
+                                try {
+                                    if (item.pagemap && item.pagemap.metatags && item.pagemap.metatags[0]) {
+                                        pub = item.pagemap.metatags[0]["og:site_name"] || pub;
+                                    }
+                                } catch(e) {}
+                                
+                                return {
+                                    title: item.title,
+                                    publisher: pub,
+                                    date: "Recent",
+                                    body: item.snippet || "",
+                                    link: item.link
+                                };
+                            });
+                            document.getElementById('feed-source').textContent = "Google Search Feed";
+                            renderList();
+                        } else {
+                            showError("No search results found.");
+                        }
+                    } catch(e) {
+                        showError("Parser error: " + e.message);
+                    }
+                } else {
+                    // Fall back to Google News RSS
+                    var rssUrl = config.rss_url || "https://news.google.com/rss";
+                    try {
+                        var xmlText = NativeBridge.fetchUrl(rssUrl);
+                        if (xmlText.indexOf("Error:") === 0) {
+                            // If loadConfig didn't run or file is missing, show setup screen
+                            if (!config.cx && !config.rss_url) {
+                                showSetupScreen();
+                            } else {
+                                showError("RSS Feed Error: " + xmlText);
+                            }
+                            return;
+                        }
+                        
+                        var parser = new DOMParser();
+                        var xmlDoc = parser.parseFromString(xmlText, "text/xml");
+                        var items = xmlDoc.getElementsByTagName("item");
+                        
+                        articles = [];
+                        var maxItems = Math.min(items.length, 8);
+                        for (var i = 0; i < maxItems; i++) {
+                            var item = items[i];
+                            var title = getElementVal(item, "title");
+                            var date = getElementVal(item, "pubDate");
+                            var desc = getElementVal(item, "description");
+                            var link = getElementVal(item, "link");
+                            
+                            // Clean up publisher from title (usually "Title - Publisher")
+                            var publisher = "Google News";
+                            var titleClean = title;
+                            var dashIdx = title.lastIndexOf(" - ");
+                            if (dashIdx !== -1) {
+                                titleClean = title.substring(0, dashIdx);
+                                publisher = title.substring(dashIdx + 3);
+                            }
+                            
+                            // Parse pubDate
+                            try {
+                                var pDate = new Date(date);
+                                date = pDate.toLocaleDateString() + " " + pDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                            } catch(e) {}
+                            
+                            // Strip HTML tags from description
+                            var tempDiv = document.createElement("div");
+                            tempDiv.innerHTML = desc;
+                            var bodyText = tempDiv.textContent || tempDiv.innerText || "";
+                            
+                            articles.push({
+                                title: titleClean,
+                                publisher: publisher,
+                                date: date,
+                                body: bodyText,
+                                link: link
+                            });
+                        }
+                        
+                        document.getElementById('feed-source').textContent = "Google News RSS";
+                        renderList();
+                    } catch(e) {
+                        showError("RSS Parse Error: " + e.message);
+                    }
+                }
+            }, 100);
+        }
+
+        function getElementVal(parent, tagName) {
+            var el = parent.getElementsByTagName(tagName);
+            return el && el.length > 0 ? el[0].textContent : "";
+        }
+
+        function renderList() {
+            mode = "list";
+            document.getElementById('list-view').style.display = "flex";
+            document.getElementById('detail-view').style.display = "none";
+            document.getElementById('setup-view').style.display = "none";
+            
+            var h = "";
+            if (articles.length === 0) {
+                h = '<div style="text-align:center;color:#ff4444;margin-top:20px;">No stories available.</div>';
+                document.getElementById('list-view').innerHTML = h;
+                return;
+            }
+            
+            // Show up to 4 items on the small screen (or pagination based on activeIndex)
+            var start = Math.max(0, activeIndex - 2);
+            var end = Math.min(articles.length, start + 4);
+            if (end - start < 4) {
+                start = Math.max(0, end - 4);
+            }
+            
+            for (var i = start; i < end; i++) {
+                var art = articles[i];
+                var focusClass = i === activeIndex ? "focused" : "";
+                var icon = i === activeIndex ? "▶ " : "";
+                
+                h += '<div class="news-item ' + focusClass + '">' +
+                        '<div class="news-title">' + icon + art.title + '</div>' +
+                        '<div class="news-meta">' +
+                            '<span>' + art.publisher + '</span>' +
+                            '<span>' + art.date + '</span>' +
+                        '</div>' +
+                     '</div>';
+            }
+            
+            document.getElementById('list-view').innerHTML = h;
+            document.getElementById('footer').innerHTML = "↓ Scroll | ● Open Article | ↑ Refresh";
+        }
+
+        function showDetail() {
+            mode = "detail";
+            var art = articles[activeIndex];
+            document.getElementById('list-view').style.display = "none";
+            document.getElementById('detail-view').style.display = "flex";
+            
+            document.getElementById('d-title').textContent = art.title;
+            document.getElementById('d-meta').textContent = art.publisher + " • " + art.date;
+            
+            // Display body content. If description is empty, show default snippet
+            var bodyText = art.body.trim();
+            if (!bodyText) {
+                bodyText = "No full content available. Link: " + art.link;
+            }
+            document.getElementById('d-body').textContent = bodyText;
+            
+            document.getElementById('footer').innerHTML = "← Go Back to List";
+        }
+
+        function showSetupScreen() {
+            mode = "setup";
+            document.getElementById('list-view').style.display = "none";
+            document.getElementById('detail-view').style.display = "none";
+            document.getElementById('setup-view').style.display = "flex";
+            document.getElementById('footer').innerHTML = "● Play RSS Fallback";
+        }
+
+        function showError(msg) {
+            document.getElementById('list-view').style.display = "flex";
+            document.getElementById('detail-view').style.display = "none";
+            document.getElementById('setup-view').style.display = "none";
+            document.getElementById('list-view').innerHTML = '<div style="text-align:center;color:#ff4444;margin-top:20px;padding:10px;font-size:13px;">' + msg + '<br><br>Press ↑ to retry</div>';
+            document.getElementById('footer').innerHTML = "↑ Retry";
+        }
+
+        // Handle key events from D-pad
+        function onKey(k) {
+            if (mode === "list") {
+                if (k === "down") {
+                    if (articles.length > 0) {
+                        activeIndex = (activeIndex + 1) % articles.length;
+                        renderList();
+                    }
+                } else if (k === "up") {
+                    // Up refreshes or scrolls up
+                    if (activeIndex > 0) {
+                        activeIndex--;
+                        renderList();
+                    } else {
+                        // Refresh at top
+                        fetchNews();
+                    }
+                } else if (k === "center") {
+                    if (articles.length > 0) {
+                        showDetail();
+                    }
+                }
+            } else if (mode === "detail") {
+                if (k === "left" || k === "center") {
+                    renderList();
+                }
+            } else if (mode === "setup") {
+                if (k === "center") {
+                    // Try RSS fallback regardless of missing config
+                    config.cx = "";
+                    config.rss_url = "https://news.google.com/rss";
+                    fetchNews();
+                } else if (k === "up") {
+                    initApp();
+                }
+            }
+        }
+
+        // Handle arrow keys in standard browser testing
+        document.addEventListener('keydown', function(e) {
+            var m = {
+                'ArrowLeft': 'left',
+                'ArrowRight': 'right',
+                'ArrowUp': 'up',
+                'ArrowDown': 'down',
+                'Enter': 'center'
+            };
+            if (m[e.key]) {
+                onKey(m[e.key]);
+            }
+        });
+
+        // Initialize App
+        function initApp() {
+            var hasConfig = loadAppConfig();
+            fetchNews();
+        }
+
+        // Run on load
+        window.onload = initApp;
+    </script>
+</body>
+</html>

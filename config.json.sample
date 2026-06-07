@@ -1,0 +1,6 @@
+{
+  "api_key": "YOUR_GOOGLE_API_KEY",
+  "cx": "YOUR_CUSTOM_SEARCH_ENGINE_ID",
+  "query": "latest technology news",
+  "rss_url": "https://news.google.com/rss"
+}
